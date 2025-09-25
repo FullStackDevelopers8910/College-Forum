@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Student Forum</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      background: #eef2f7;
+      display: flex;
+      height: 100vh;
+    }
+    /* Sidebar */
+    #sidebar {
+      width: 220px;
+      background: #2c3e50;
+      color: white;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0; 
+    }
+    #sidebar h2 {
+      font-size: 20px;
+      margin-bottom: 15px;
+      text-align: center;
+      border-bottom: 1px solid rgba(255,255,255,0.2);
+      padding-bottom: 10px;
+    }
+    .room {
+      padding: 12px;
+      margin: 6px 0;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .room:hover, .room.active {
+      background: #34495e;
+    }
+    /* Main Area */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    header {
+      background: #ffffff;
+      padding: 15px 20px;
+      font-size: 18px;
+      font-weight: bold;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    #posts {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column-reverse;
+    }
+    .post {
+      background: white;
+      padding: 12px 15px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.08);
+      animation: fadeIn 0.3s ease-in;
+      align-self: stretch; 
+    }
+    .post-content {
+      word-wrap: break-word;
+    }
+    .date {
+      font-size: 12px;
+      color: gray;
+      margin-top: 5px;
+      text-align: right;
+    }
+    /* Input box */
+    #inputBox {
+      display: flex;
+      padding: 15px;
+      background: white;
+      box-shadow: 0 -2px 4px rgba(0,0,0,0.1);
+      flex-shrink: 0;
+    }
+    #postInput {
+      flex: 1;
+      padding: 12px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      outline: none;
+      font-size: 14px;
+      resize: none;
+      max-height: 100px;
+    }
+    #sendBtn {
+      margin-left: 10px;
+      background: #3498db;
+      border: none;
+      color: white;
+      padding: 12px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+      flex-shrink: 0;
+    }
+    #sendBtn:hover { background: #2980b9; }
+
+    #logoutBtn {
+      background: #e74c3c;
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    #logoutBtn:hover { background: #c0392b; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    /* Mobile Responsiveness */
+    @media(max-width: 768px) {
+      body { flex-direction: column; }
+      #sidebar { 
+        width: 100%; 
+        flex-direction: row; 
+        overflow-x: scroll;
+        padding: 10px;
+      }
+      #sidebar h2 { display: none; }
+      .room { 
+        flex: 0 0 auto;
+        margin: 0 5px; 
+        padding: 8px 10px;
+        font-size: 14px;
+      }
+      header { 
+        flex-direction: row;
+        align-items: center; 
+      }
+      #roomTitle { font-size: 16px; }
+      #logoutBtn { margin-top: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h2>Forum Rooms</h2>
+  <div class="room active" onclick="switchRoom('academic', this)">📘 Academic Doubts</div>
+  <div class="room" onclick="switchRoom('general', this)">💬 General Chat</div>
+  <div class="room" onclick="switchRoom('fests', this)">🎉 Fests & Events</div>
+  <div class="room" onclick="switchRoom('placements', this)">💼 Placements</div>
+  <div class="room" onclick="switchRoom('announcements', this)">📢 Announcements</div>
+  <div class="room" onclick="switchRoom('others', this)">🔖 Others</div>
+</div>
+
+<div id="main">
+  <header>
+    <span id="roomTitle">📘 Academic Doubts</span>
+    <button id="logoutBtn" onclick="logout()">Logout</button>
+  </header>
+    <div id="posts"></div>
+  <div id="inputBox">
+    <input type="text" id="postInput" placeholder="Write your message (Press Enter to Send)..." onkeydown="handleEnter(event)">
+    <button id="sendBtn" onclick="addPost()">Send</button>
+  </div>
+</div>
+
+<script>
+  // 🔥 CONFIGURATION
+  const firebaseConfig = {
+    apiKey: "AIzaSyBU_-_oKUQJA4oHEfG1mHJnwTrxK5MKTRI",
+    authDomain: "college-forum-a6ab3.firebaseapp.com",
+    projectId: "college-forum-a6ab3",
+    storageBucket: "college-forum-a6ab3.appspot.com", // ✅ fixed
+    messagingSenderId: "593096614367",
+    appId: "1:593096614367:web:17d338eeda74097d53646a",
+    measurementId: "G-MBP9DY95KM"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const auth = firebase.auth();
+
+  let currentRoom = "academic";
+  let currentListener = null;
+  let previousRoom = null; // ✅ added
+
+  // 🔑 CHECK AUTH STATE AND EMAIL VERIFICATION
+  auth.onAuthStateChanged(user => {
+    if (!user || !user.emailVerified) {
+        auth.signOut();
+        window.location.href = "index.html"; 
+    } else {
+      loadPosts();
+    }
+  });
+
+  // Handle Enter key
+  function handleEnter(event) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addPost();
+    }
+  }
+
+  // Logout
+  function logout() {
+    auth.signOut().then(() => {
+      window.location.href = "index.html"; 
+    });
+  }
+
+  // Add post
+  function addPost() {
+    const postInput = document.getElementById("postInput");
+    const text = postInput.value.trim();
+    if (!text) return;
+
+    const user = auth.currentUser;
+    const name = user.displayName || user.email.split('@')[0] || "Anonymous"; 
+
+    const newRef = db.ref("forumRooms/" + currentRoom).push();
+    newRef.set({
+      message: text,
+      name: name,
+      timestamp: firebase.database.ServerValue.TIMESTAMP 
+    });
+
+    postInput.value = "";
+  }
+
+  // Switch room
+  function switchRoom(room, element) {
+    if (currentRoom === room) return;
+
+    currentRoom = room;
+    document.getElementById("roomTitle").textContent = element.textContent;
+    document.querySelectorAll(".room").forEach(r => r.classList.remove("active"));
+    element.classList.add("active");
+    loadPosts();
+  }
+
+  // Load posts
+  function loadPosts() {
+    const postsDiv = document.getElementById("posts");
+    postsDiv.innerHTML = "<p style='text-align: center; color: #555;'>Loading posts...</p>";
+
+    // ✅ detach old listener from previous room
+    if (currentListener && previousRoom) {
+      db.ref("forumRooms/" + previousRoom).off('value', currentListener);
+    }
+    previousRoom = currentRoom;
+
+    currentListener = function(snapshot) {
+      const posts = snapshot.val();
+      postsDiv.innerHTML = "";
+
+      if (!posts) {
+        postsDiv.innerHTML = "<p style='text-align: center; color: #555;'>No posts yet. Be the first!</p>";
+        return;
+      }
+      
+      const postsArray = Object.keys(posts).map(key => ({
+        id: key,
+        ...posts[key]
+      }));
+
+      postsArray.forEach(postData => {
+        const div = document.createElement("div");
+        div.classList.add("post");
+        
+        const date = postData.timestamp 
+          ? new Date(postData.timestamp).toLocaleString() 
+          : "Time Unknown"; 
+
+        div.innerHTML = `
+          <div class="post-content"><strong>${postData.name}:</strong> ${postData.message}</div>
+          <div class="date">${date}</div>
+        `;
+        postsDiv.appendChild(div);
+      });
+      
+      postsDiv.scrollTop = postsDiv.scrollHeight;
+    };
+    
+    db.ref("forumRooms/" + currentRoom)
+      .orderByChild('timestamp')
+      .on("value", currentListener); 
+  }
+</script>
+</body>
+</html>

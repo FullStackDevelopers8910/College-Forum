@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Forum - Login</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-auth.js"></script>
+    <style>
+        :root {
+            --primary-color: #3498db;
+            --primary-dark: #2980b9;
+            --background-color: #eef2f7;
+            --error-color: #e74c3c;
+            --success-color: #2ecc71;
+            --white: #fff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: var(--background-color);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+
+        .container {
+            background: var(--white);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+            width: 100%;
+            max-width: 380px;
+            text-align: center;
+        }
+
+        h2 {
+            margin-bottom: 25px;
+            color: #333;
+            font-size: 24px;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            transition: border-color 0.2s;
+            font-size: 15px;
+            outline: none;
+        }
+
+        input:focus {
+            border-color: var(--primary-color);
+        }
+
+        button {
+            width: 100%;
+            padding: 12px;
+            margin-top: 15px;
+            background: var(--primary-color);
+            color: var(--white);
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.2s;
+            outline: none;
+        }
+
+        button:hover {
+            background: var(--primary-dark);
+        }
+
+        .toggle-link {
+            margin-top: 20px;
+            display: block;
+            cursor: pointer;
+            color: var(--primary-color);
+            font-size: 14px;
+            transition: color 0.2s;
+        }
+
+        .toggle-link:hover {
+            color: var(--primary-dark);
+        }
+        
+        #googleBtn {
+            background: #db4437; /* Google red */
+            font-size: 14px;
+            padding: 10px 12px;
+        }
+        #googleBtn:hover {
+            background: #c23321;
+        }
+
+
+        /* Message Box Styling */
+        #messageBox {
+            padding: 10px;
+            border-radius: 8px;
+            margin-top: 15px;
+            font-size: 14px;
+            text-align: left;
+            display: none; /* Hidden by default */
+        }
+
+        .error {
+            background: rgba(231, 76, 60, 0.1); /* light red background */
+            color: var(--error-color);
+            border: 1px solid var(--error-color);
+        }
+
+        .success {
+            background: rgba(46, 204, 113, 0.1); /* light green background */
+            color: var(--success-color);
+            border: 1px solid var(--success-color);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 id="formTitle">Login</h2>
+
+    <div id="messageBox"></div>
+
+    <div id="loginForm">
+        <input type="email" id="loginEmail" placeholder="College Email" required>
+        <input type="password" id="loginPassword" placeholder="Password" required>
+        <button onclick="login()">Login</button>
+        <span class="toggle-link" onclick="sendPasswordReset()">Forgot Password?</span>
+    </div>
+
+    <div id="registerForm" style="display:none;">
+        <input type="text" id="registerName" placeholder="Display Name (e.g., John Smith)" required>
+        <input type="email" id="registerEmail" placeholder="College Email" required>
+        <input type="password" id="registerPassword" placeholder="Password (min 6 characters)" required>
+        <button onclick="register()">Register & Verify Email</button>
+    </div>
+    
+    <div id="socialLogin" style="margin-top: 20px;">
+        <button id="googleBtn" onclick="googleLogin()">
+            <img src="https://img.icons8.com/color/18/000000/google-logo.png" alt="Google icon" style="vertical-align: middle; margin-right: 8px;">
+            Sign in with Google
+        </button>
+    </div>
+
+    <span class="toggle-link" onclick="toggleForm()">
+        Don't have an account? Register
+    </span>
+</div>
+
+<script>
+    // 🔥 Replace with YOUR unique Firebase Configuration
+    const firebaseConfig = {
+  apiKey: "AIzaSyBU_-_oKUQJA4oHEfG1mHJnwTrxK5MKTRI",
+  authDomain: "college-forum-a6ab3.firebaseapp.com",
+  projectId: "college-forum-a6ab3",
+  storageBucket: "college-forum-a6ab3.firebasestorage.app",
+  messagingSenderId: "593096614367",
+  appId: "1:593096614367:web:17d338eeda74097d53646a",
+  measurementId: "G-MBP9DY95KM"
+};
+
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const allowedDomain = "@nbkrist.org"; // <--- KEEP YOUR COLLEGE DOMAIN
+
+    const msgBox = document.getElementById("messageBox");
+    const loginForm = document.getElementById("loginForm");
+    const registerForm = document.getElementById("registerForm");
+    const formTitle = document.getElementById("formTitle");
+    // Select the main toggle link, excluding the one in the loginForm
+    const toggleLink = document.querySelector(".toggle-link:not(#loginForm .toggle-link)");
+
+    function showMessage(message, type) {
+        msgBox.textContent = message;
+        msgBox.className = type;
+        msgBox.style.display = 'block';
+    }
+
+    function toggleForm() {
+        msgBox.style.display = 'none';
+        if (loginForm.style.display === "none") {
+            loginForm.style.display = "block";
+            registerForm.style.display = "none";
+            formTitle.innerText = "Login";
+            toggleLink.innerHTML = "Don't have an account? Register";
+        } else {
+            loginForm.style.display = "none";
+            registerForm.style.display = "block";
+            formTitle.innerText = "Register";
+            toggleLink.innerHTML = "Already have an account? Login";
+        }
+    }
+
+    function register() {
+        msgBox.style.display = 'none';
+        const name = document.getElementById("registerName").value.trim();
+        const email = document.getElementById("registerEmail").value.trim();
+        const password = document.getElementById("registerPassword").value;
+
+        if (!name || !email || !password) {
+            return showMessage("All fields are required.", "error");
+        }
+
+        // Client-side Email Domain Validation
+        if (!email.toLowerCase().endsWith(allowedDomain)) {
+            return showMessage(`❌ Only college emails ending with ${allowedDomain} are allowed.`, "error");
+        }
+
+        auth.createUserWithEmailAndPassword(email, password)
+            .then(userCredential => {
+                const user = userCredential.user;
+                // 1. Update Display Name
+                return user.updateProfile({ displayName: name })
+                    .then(() => user);
+            })
+            .then(user => {
+                // 2. Send Verification Email (Crucial for security)
+                return user.sendEmailVerification();
+            })
+            .then(() => {
+                showMessage(`✅ Registration successful! Please check your ${allowedDomain} email inbox for a verification link.`, "success");
+                // Switch back to login form
+                loginForm.style.display = "block";
+                registerForm.style.display = "none";
+                formTitle.innerText = "Login";
+            })
+            .catch(error => {
+                let friendlyMessage = error.message;
+                if (error.code === 'auth/email-already-in-use') {
+                    friendlyMessage = "This email is already registered. Try logging in.";
+                } else if (error.code === 'auth/weak-password') {
+                    friendlyMessage = "Password must be at least 6 characters long.";
+                }
+                showMessage(`❌ Registration failed: ${friendlyMessage}`, "error");
+            });
+    }
+
+    function login() {
+        msgBox.style.display = 'none';
+        const email = document.getElementById("loginEmail").value.trim();
+        const password = document.getElementById("loginPassword").value;
+
+        if (!email || !password) {
+            return showMessage("Email and password are required.", "error");
+        }
+        
+        if (!email.toLowerCase().endsWith(allowedDomain)) {
+            return showMessage(`❌ Only college emails ending with ${allowedDomain} are allowed.`, "error");
+        }
+
+        auth.signInWithEmailAndPassword(email, password)
+            .then(userCredential => {
+                const user = userCredential.user;
+
+                // 🔑 ENFORCE EMAIL VERIFICATION
+                if (!user.emailVerified) {
+                    auth.signOut(); // Log out the unverified user
+                    return showMessage("⚠️ Your email is not verified. Please check your inbox and click the verification link.", "error");
+                }
+
+                showMessage("✅ Login successful! Redirecting...", "success");
+                setTimeout(() => {
+                    window.location.href = "forum.html";
+                }, 1000);
+            })
+            .catch(error => {
+                let friendlyMessage = error.message;
+                if (error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+                    friendlyMessage = "Invalid email or password.";
+                }
+                showMessage(`❌ Login failed: ${friendlyMessage}`, "error");
+            });
+    }
+    
+    // ✅ NEW FEATURE: FORGOT PASSWORD
+    function sendPasswordReset() {
+        msgBox.style.display = 'none';
+        const email = document.getElementById("loginEmail").value.trim();
+        
+        if (!email || !email.toLowerCase().endsWith(allowedDomain)) {
+            return showMessage(`Please enter your ${allowedDomain} email in the login field first.`, "error");
+        }
+
+        auth.sendPasswordResetEmail(email)
+            .then(() => {
+                showMessage(`✅ Password reset email sent to ${email}. Check your spam folder!`, "success");
+            })
+            .catch(error => {
+                showMessage(`❌ Failed to send reset email: ${error.message}`, "error");
+            });
+    }
+
+    // ✅ NEW FEATURE: GOOGLE SIGN-IN
+    function googleLogin() {
+        msgBox.style.display = 'none';
+        
+        const provider = new firebase.auth.GoogleAuthProvider();
+        
+        // Optional: Pre-fill the sign-in form with the allowed domain
+        provider.setCustomParameters({
+            'hd': allowedDomain.replace('@', '') 
+        });
+
+        auth.signInWithPopup(provider)
+            .then((result) => {
+                const user = result.user;
+                const userEmail = user.email.toLowerCase();
+
+                // 🔑 ENFORCE DOMAIN FOR GOOGLE SIGN-IN
+                if (!userEmail.endsWith(allowedDomain)) {
+                    auth.signOut(); 
+                    return showMessage(`❌ Google Login failed. Only emails ending with ${allowedDomain} are allowed.`, "error");
+                }
+                
+                showMessage("✅ Google Login successful! Redirecting...", "success");
+                setTimeout(() => {
+                    window.location.href = "forum.html";
+                }, 1000);
+            })
+            .catch((error) => {
+                let friendlyMessage = error.message;
+                if (error.code === 'auth/popup-closed-by-user') {
+                    friendlyMessage = "Sign-in window closed. Please try again.";
+                } else if (error.code === 'auth/cancelled-popup-request') {
+                    friendlyMessage = "Request cancelled. Ensure your browser is not blocking popups.";
+                }
+                showMessage(`❌ Google Sign-In failed: ${friendlyMessage}`, "error");
+            });
+    }
+</script>
+
+</body>
+</html>
